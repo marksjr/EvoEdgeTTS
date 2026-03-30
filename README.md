@@ -11,9 +11,12 @@ Evo Edge TTS is designed for users who want a simple Windows app experience with
 The project runs a local FastAPI server and opens a browser-based interface where you can:
 
 - type text and generate speech
+- see a live character count as you type
 - choose a voice profile
 - adjust speed, pitch, and volume
 - export audio as `MP3` or `WAV`
+- watch a real-time timer while audio is being generated
+- see the total generation time in the result
 - download the generated file directly from the interface
 
 ## Main Features
@@ -208,13 +211,63 @@ The installer stores these components locally inside the project folder instead 
 
 ## API Endpoints
 
-When the app is running, these endpoints are available:
+When the app is running, these endpoints are available at `http://127.0.0.1:8890`:
 
-- `GET /health`
-- `GET /edge-tts/voices`
-- `GET /edge-tts/profiles`
-- `POST /edge-tts`
-- Swagger docs: `http://127.0.0.1:8890/docs`
+### System
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/` | API overview with available endpoints and docs URL |
+| `GET` | `/health` | Health check returning status, version, engine, host, and port |
+
+### Voices
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/edge-tts/voices` | List available Edge TTS voices filtered by supported languages |
+| `GET` | `/edge-tts/profiles` | List voice profiles with preset speed, pitch, and volume |
+
+### Generation
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `POST` | `/edge-tts` | Generate speech audio from text |
+
+#### `POST /edge-tts` Parameters (multipart form)
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `text` | *(required)* | Text to convert into speech |
+| `voice` | `pt-BR-FranciscaNeural` | Edge TTS voice ID |
+| `speed` | `+0%` | Speech rate adjustment (`-25%` to `+25%`) |
+| `pitch` | `+0Hz` | Pitch adjustment (`-10Hz` to `+12Hz`) |
+| `volume` | `+0%` | Volume adjustment (`-10%` to `+10%`) |
+| `profile` | `default` | Profile ID that overrides speed, pitch, and volume |
+| `output_format` | `mp3` | Output format: `mp3` or `wav` |
+
+The response is an audio stream with metadata headers:
+
+| Header | Example | Description |
+|--------|---------|-------------|
+| `X-Generation-Time` | `1.23s` | Time taken to generate the audio |
+| `X-Voice` | `pt-BR-FranciscaNeural` | Voice used |
+| `X-Profile` | `default` | Profile applied |
+| `X-Output-Format` | `mp3` | Output format |
+| `X-Output-File` | `edge_abc123_1711800000.mp3` | Saved filename in `output/` |
+
+### Legacy Endpoints
+
+These endpoints return `410 Gone` and exist only for backward compatibility:
+
+- `POST /tts`
+- `POST /tts/json`
+- `POST /upload-reference`
+- `GET /models`
+- `GET /references`
+
+### Interactive Docs
+
+- Swagger UI: `http://127.0.0.1:8890/docs`
 
 ## Network and Runtime Behavior
 
