@@ -130,6 +130,16 @@
             display: none;
         }
         .player.active { display: block; }
+        .char-counter {
+            text-align: right;
+            font-size: 0.82rem;
+            color: var(--muted);
+            margin-top: 4px;
+        }
+        .timer {
+            font-variant-numeric: tabular-nums;
+            color: var(--warn);
+        }
         audio {
             width: 100%;
             margin-top: 10px;
@@ -163,6 +173,7 @@
                     <div>
                         <label for="text">Text</label>
                         <textarea id="text" name="text" placeholder="Type the text you want to convert into audio."></textarea>
+                        <div id="charCounter" class="char-counter">0 characters</div>
                     </div>
 
                     <div class="cols">
@@ -363,6 +374,13 @@
         let currentAudioUrl = null;
         let profiles = fallbackProfiles;
         let allVoices = fallbackVoices;
+        let timerInterval = null;
+
+        const charCounter = document.getElementById("charCounter");
+        textField.addEventListener("input", () => {
+            const len = textField.value.length;
+            charCounter.textContent = `${len} character${len !== 1 ? "s" : ""}`;
+        });
 
         function friendlyVoiceLabel(item) {
             const localeParts = (item.locale || "").split("-");
@@ -508,9 +526,17 @@
             }
 
             generateBtn.disabled = true;
-            generateBtn.textContent = "Generating...";
             statusBox.className = "status warn";
-            statusBox.textContent = "Generating audio...";
+
+            const startTime = performance.now();
+            let elapsed = 0;
+            const updateTimer = () => {
+                elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
+                statusBox.innerHTML = `Generating audio... <span class="timer">${elapsed}s</span>`;
+                generateBtn.textContent = `Generating... ${elapsed}s`;
+            };
+            updateTimer();
+            timerInterval = setInterval(updateTimer, 100);
 
             const formData = new FormData();
             formData.set("text", text);
@@ -547,15 +573,17 @@
 
                 downloadBtn.href = currentAudioUrl;
                 downloadBtn.download = outputFile;
-                resultMeta.innerHTML = `File: <code>${outputFile}</code><br>Profile: <code>${profile}</code> | Voice: <code>${selectedVoiceText}</code> | Format: <code>${format}</code>`;
+                const totalTime = ((performance.now() - startTime) / 1000).toFixed(1);
+                resultMeta.innerHTML = `File: <code>${outputFile}</code><br>Profile: <code>${profile}</code> | Voice: <code>${selectedVoiceText}</code> | Format: <code>${format}</code><br>Generated in <code>${totalTime}s</code>`;
                 playerPanel.classList.add("active");
 
                 statusBox.className = "status ok";
-                statusBox.textContent = "Audio generated successfully.";
+                statusBox.textContent = `Audio generated successfully in ${totalTime}s.`;
             } catch (error) {
                 statusBox.className = "status bad";
                 statusBox.textContent = `Failed to generate audio: ${error.message}`;
             } finally {
+                clearInterval(timerInterval);
                 generateBtn.disabled = false;
                 generateBtn.textContent = "Generate Audio";
             }
