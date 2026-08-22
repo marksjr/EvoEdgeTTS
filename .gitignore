@@ -17,3 +17,5 @@ logs/
 *.suo
 .claude/
 .agent/
+
+.agents/
