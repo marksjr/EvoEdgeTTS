@@ -97,7 +97,10 @@ if (-not (Test-Path (Join-Path $envDir "python.exe"))) {
             }
             $newLines = $finalLines
         }
-        Set-Content -Path $pthFile -Value $newLines -Encoding UTF8
+        # Write without a BOM: Windows PowerShell 5.1 -Encoding UTF8 adds one,
+        # and a BOM glued to the first line of python311._pth corrupts the
+        # stdlib path (Fatal: No module named 'encodings').
+        [System.IO.File]::WriteAllLines($pthFile, [string[]]$newLines, (New-Object System.Text.UTF8Encoding $false))
     }
 
     $sitePkgDir = Join-Path $envDir "Lib\site-packages"
@@ -105,18 +108,32 @@ if (-not (Test-Path (Join-Path $envDir "python.exe"))) {
         New-Item -ItemType Directory -Path $sitePkgDir -Force | Out-Null
     }
 
+    # Sanity check: the embeddable Python must boot with the patched python311._pth.
+    $pythonExe = Join-Path $envDir "python.exe"
+    & $pythonExe -c "import sys; sys.stdout.write(sys.version)" | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "Portable Python failed to start. The python311._pth patch may be corrupted."
+    }
+    Write-Host "[OK] Portable Python boots correctly."
+
     Write-Host "[INFO] Downloading and installing pip..."
     $getPip = Join-Path $envDir "get-pip.py"
     Download-File -Url "https://bootstrap.pypa.io/get-pip.py" -Destination $getPip
 
     $pythonExe = Join-Path $envDir "python.exe"
     & $pythonExe $getPip --no-warn-script-location
+    if ($LASTEXITCODE -ne 0) {
+        throw "pip bootstrap failed (get-pip.py)."
+    }
     if (Test-Path $getPip) {
         Remove-Item -Force $getPip
     }
 
     Write-Host "[INFO] Installing dependencies (requirements.txt)..."
     & $pythonExe -m pip install --no-cache-dir -r requirements.txt --no-warn-script-location
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to install Python dependencies from requirements.txt."
+    }
 }
 
 # 2. Setup FFmpeg
