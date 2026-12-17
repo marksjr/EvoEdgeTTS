@@ -19,3 +19,9 @@ logs/
 .agent/
 
 .agents/
+
+# Internal agent routing docs (not part of the public app)
+AGENTS.md
+GEMINI.md
+MAIN.md
+skills-unificadas/

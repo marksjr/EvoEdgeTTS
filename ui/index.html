@@ -140,6 +140,9 @@
             font-variant-numeric: tabular-nums;
             color: var(--warn);
         }
+        #resultMeta {
+            white-space: pre-line;
+        }
         audio {
             width: 100%;
             margin-top: 10px;
@@ -527,12 +530,13 @@
 
             generateBtn.disabled = true;
             statusBox.className = "status warn";
+            statusBox.innerHTML = 'Generating audio... <span class="timer" id="genTimer"></span>';
 
             const startTime = performance.now();
             let elapsed = 0;
             const updateTimer = () => {
                 elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
-                statusBox.innerHTML = `Generating audio... <span class="timer">${elapsed}s</span>`;
+                document.getElementById("genTimer").textContent = `${elapsed}s`;
                 generateBtn.textContent = `Generating... ${elapsed}s`;
             };
             updateTimer();
@@ -574,7 +578,7 @@
                 downloadBtn.href = currentAudioUrl;
                 downloadBtn.download = outputFile;
                 const totalTime = ((performance.now() - startTime) / 1000).toFixed(1);
-                resultMeta.innerHTML = `File: <code>${outputFile}</code><br>Profile: <code>${profile}</code> | Voice: <code>${selectedVoiceText}</code> | Format: <code>${format}</code><br>Generated in <code>${totalTime}s</code>`;
+                resultMeta.textContent = `File: ${outputFile}\nProfile: ${profile} | Voice: ${selectedVoiceText} | Format: ${format}\nGenerated in ${totalTime}s`;
                 playerPanel.classList.add("active");
 
                 statusBox.className = "status ok";

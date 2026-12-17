@@ -24,7 +24,8 @@ $itemsToCopy = @(
     "requirements.txt",
     "start.bat",
     "stop.bat",
-    "Install.bat"
+    "Install.bat",
+    "LICENSE"
 )
 
 foreach ($item in $itemsToCopy) {

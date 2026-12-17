@@ -7,14 +7,16 @@ Docs: http://127.0.0.1:8890/docs
 
 import hashlib
 import io
+import re
 import time
 from pathlib import Path
 
 import edge_tts
 import uvicorn
-from fastapi import FastAPI, Form, HTTPException
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from pydub import AudioSegment
 
@@ -64,6 +66,10 @@ VOICE_PROFILES = {
 
 SUPPORTED_FORMATS = {"mp3", "wav"}
 
+MAX_TEXT_LENGTH = 5000
+RATE_PATTERN = re.compile(r"^[+-]\d+%$")
+PITCH_PATTERN = re.compile(r"^[+-]\d+Hz$")
+
 
 class HealthResponse(BaseModel):
     status: str = Field(description="Current API status.")
@@ -76,7 +82,7 @@ class HealthResponse(BaseModel):
 
 app = FastAPI(
     title="Evo Edge TTS API",
-    version="3.0.0",
+    version="3.1.0",
     summary="Portable local text-to-speech API powered by Edge TTS.",
     description=(
         "Evo Edge TTS exposes a local FastAPI server for text-to-speech generation. "
@@ -88,10 +94,28 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    # "null" keeps the file:// fallback (ui/index.html opened directly) working.
+    # The recommended UI is served same-origin at /ui and needs no CORS at all.
+    allow_origins=["null"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
 )
+
+
+@app.middleware("http")
+async def block_cross_site_requests(request: Request, call_next):
+    """Reject requests a browser marks as coming from another website.
+
+    Browsers send Sec-Fetch-Site: cross-site on drive-by requests against
+    localhost APIs. Same-origin requests and non-browser clients (curl,
+    scripts, tests) are unaffected because they do not send the header.
+    """
+    if request.headers.get("sec-fetch-site", "").lower() == "cross-site":
+        return JSONResponse(
+            status_code=403,
+            content={"detail": "Cross-site requests to the local API are blocked."},
+        )
+    return await call_next(request)
 
 
 async def list_edge_voices():
@@ -212,10 +236,11 @@ def root():
             "status": "online",
             "version": app.version,
             "engine": "edge-tts",
-            "ui_file": str(ROOT_DIR / "ui" / "index.html"),
+            "ui_url": f"http://{HOST}:{PORT}/ui/",
             "docs_url": f"http://{HOST}:{PORT}/docs",
             "endpoints": {
                 "GET /health": "Quick status",
+                "GET /ui/": "Browser interface (same-origin)",
                 "GET /edge-tts/voices": "List Edge-TTS voices",
                 "GET /edge-tts/profiles": "List ready-to-use profiles",
                 "POST /edge-tts": "Generate audio via multipart form",
@@ -334,11 +359,31 @@ async def edge_tts_generate(
     if not clean_text:
         raise HTTPException(status_code=400, detail="Text cannot be empty.")
 
+    if len(clean_text) > MAX_TEXT_LENGTH:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Text is too long. Maximum is {MAX_TEXT_LENGTH} characters.",
+        )
+
     if output_format not in SUPPORTED_FORMATS:
         raise HTTPException(status_code=400, detail="Invalid format. Use mp3 or wav.")
 
     profile_cfg = VOICE_PROFILES.get(profile)
-    if profile_cfg is not None:
+    if profile_cfg is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown profile. Use one of: {', '.join(VOICE_PROFILES)}",
+        )
+
+    if not RATE_PATTERN.match(speed) or not RATE_PATTERN.match(volume):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid speed or volume. Use values like +0% or -10%.",
+        )
+    if not PITCH_PATTERN.match(pitch):
+        raise HTTPException(status_code=400, detail="Invalid pitch. Use values like +0Hz or -5Hz.")
+
+    if profile != "default":
         speed = profile_cfg["speed"]
         pitch = profile_cfg["pitch"]
         volume = profile_cfg["volume"]
@@ -379,6 +424,13 @@ async def edge_tts_generate(
             "Content-Disposition": f'inline; filename="{output_filename}"',
         },
     )
+
+
+UI_DIR = ROOT_DIR / "ui"
+if UI_DIR.exists():
+    # Served same-origin so the browser UI does not need CORS at all.
+    # Registered last so API routes keep precedence over the static mount.
+    app.mount("/ui", StaticFiles(directory=str(UI_DIR), html=True), name="ui")
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ set "PYTHON_EXE=%CD%\env\python.exe"
 set "API_FILE=%CD%\app\api.py"
 set "UI_FILE=%CD%\ui\index.html"
 set "API_URL=http://%HOST%:%PORT%/health"
+set "UI_URL=http://%HOST%:%PORT%/ui/"
 set "LOG_FILE=%CD%\output\api.log"
 
 echo ========================================================
@@ -82,7 +83,7 @@ exit /b 1
 :open_ui
 echo.
 echo Opening Evo Edge TTS in your browser...
-start "" "%UI_FILE%"
+start "" "%UI_URL%"
 echo.
 echo Evo Edge TTS is ready.
 echo Keep this window open while using the app.

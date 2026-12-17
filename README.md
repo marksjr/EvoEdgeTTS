@@ -153,7 +153,7 @@ No global Python setup is required.
 
 1. Run [`start.bat`](start.bat).
 2. Wait for the API window to finish loading.
-3. Your browser will open the Evo Edge TTS interface automatically.
+3. Your browser will open the interface automatically at `http://127.0.0.1:8890/ui/`.
 4. Type the text you want to convert.
 5. Choose:
    - a profile
@@ -180,9 +180,9 @@ During setup, the project installs or prepares:
   - `uvicorn`
   - `pydub`
   - `python-multipart`
-- FFmpeg for WAV conversion
+- FFmpeg 9.1 (gyan.dev essentials build) for WAV conversion
 
-The installer stores these components locally inside the project folder instead of installing them system-wide.
+The installer stores these components locally inside the project folder instead of installing them system-wide. The Portable Python and FFmpeg downloads are pinned to immutable versioned files and verified against a SHA256 checksum before use.
 
 ## Startup and Shutdown
 
@@ -219,6 +219,7 @@ When the app is running, these endpoints are available at `http://127.0.0.1:8890
 |--------|------|-------------|
 | `GET` | `/` | API overview with available endpoints and docs URL |
 | `GET` | `/health` | Health check returning status, version, engine, host, and port |
+| `GET` | `/ui/` | Browser interface served by the local API (same-origin) |
 
 ### Voices
 
@@ -242,8 +243,15 @@ When the app is running, these endpoints are available at `http://127.0.0.1:8890
 | `speed` | `+0%` | Speech rate adjustment (`-25%` to `+25%`) |
 | `pitch` | `+0Hz` | Pitch adjustment (`-10Hz` to `+12Hz`) |
 | `volume` | `+0%` | Volume adjustment (`-10%` to `+10%`) |
-| `profile` | `default` | Profile ID that overrides speed, pitch, and volume |
+| `profile` | `default` | Profile ID from `GET /edge-tts/profiles`. Named profiles override speed, pitch, and volume; `default` keeps the values sent in the form |
 | `output_format` | `mp3` | Output format: `mp3` or `wav` |
+
+Validation rules:
+
+- `text` is capped at 5000 characters
+- `profile` must be one of the IDs returned by `GET /edge-tts/profiles`
+- `speed` and `volume` must look like `+0%`, `-10%`, or `+25%`
+- `pitch` must look like `+0Hz`, `-5Hz`, or `+12Hz`
 
 The response is an audio stream with metadata headers:
 
@@ -329,7 +337,19 @@ If you want to generate a new distributable ZIP:
 - pydub
 - HTML/CSS/JavaScript
 
+## Security
+
+- The API binds to `127.0.0.1` only — it is not reachable from the network
+- Requests that a browser marks as cross-site (`Sec-Fetch-Site: cross-site`) are rejected with `403`, so a random website cannot silently use your local API
+- The recommended UI is served same-origin at `http://127.0.0.1:8890/ui/`; the CORS policy only allows the `file://` fallback for opening `ui/index.html` directly
+- Installer downloads (Portable Python, FFmpeg) are pinned and SHA256-verified
+- Generated text is capped at 5000 characters per request
+
 ## Legal Note
 
 This project is not affiliated with or endorsed by Microsoft. Voice generation depends on Microsoft Edge TTS services.
+
+## License
+
+Released under the [MIT License](LICENSE).
 

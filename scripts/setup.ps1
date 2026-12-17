@@ -8,7 +8,8 @@ function Download-File {
         [Parameter(Mandatory = $true)]
         [string]$Url,
         [Parameter(Mandatory = $true)]
-        [string]$Destination
+        [string]$Destination,
+        [string]$ExpectedSha256 = ""
     )
 
     if (Test-Path $Destination) {
@@ -18,20 +19,27 @@ function Download-File {
     $curlExe = Get-Command curl.exe -ErrorAction SilentlyContinue
     if ($curlExe) {
         & $curlExe.Source -L --fail --retry 3 --connect-timeout 20 -o $Destination $Url
-        if (($LASTEXITCODE -eq 0) -and (Test-Path $Destination)) {
-            $item = Get-Item $Destination
-            if ($item.Length -gt 0) {
-                return
+        if (-not (($LASTEXITCODE -eq 0) -and (Test-Path $Destination) -and ((Get-Item $Destination).Length -gt 0))) {
+            if (Test-Path $Destination) {
+                Remove-Item -Force $Destination
             }
-        }
-        if (Test-Path $Destination) {
-            Remove-Item -Force $Destination
         }
     }
 
-    Invoke-WebRequest -Uri $Url -OutFile $Destination -UseBasicParsing
     if (-not (Test-Path $Destination)) {
-        throw "Failed to download file from $Url to $Destination"
+        Invoke-WebRequest -Uri $Url -OutFile $Destination -UseBasicParsing
+        if (-not (Test-Path $Destination)) {
+            throw "Failed to download file from $Url to $Destination"
+        }
+    }
+
+    if ($ExpectedSha256 -ne "") {
+        $actual = (Get-FileHash -Path $Destination -Algorithm SHA256).Hash.ToLower()
+        if ($actual -ne $ExpectedSha256.ToLower()) {
+            Remove-Item -Force $Destination
+            throw "SHA256 verification failed for $Url (expected $ExpectedSha256, got $actual)."
+        }
+        Write-Host "[OK] SHA256 verified for $Destination"
     }
 }
 
@@ -54,9 +62,10 @@ if (-not (Test-Path $outDir)) {
 if (-not (Test-Path (Join-Path $envDir "python.exe"))) {
     Write-Host "[INFO] Downloading Portable Python (Embeddable 3.11)..."
     $pyUrl = "https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip"
+    $pySha256 = "009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b"
     $pyZip = Join-Path $root "python.zip"
 
-    Download-File -Url $pyUrl -Destination $pyZip
+    Download-File -Url $pyUrl -Destination $pyZip -ExpectedSha256 $pySha256
 
     Write-Host "[INFO] Extracting Python..."
     Expand-Archive -Path $pyZip -DestinationPath $envDir -Force
@@ -113,23 +122,33 @@ if (-not (Test-Path (Join-Path $envDir "python.exe"))) {
 # 2. Setup FFmpeg
 if (-not (Test-Path (Join-Path $binDir "ffmpeg.exe"))) {
     Write-Host "[INFO] Downloading FFmpeg for WAV file support..."
-    $ffmpegUrls = @(
-        "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip",
-        "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
+    # Pinned to immutable, versioned releases with a published SHA256.
+    # Both URLs serve byte-identical files (hash cross-verified against the
+    # gyan.dev sidecar and the GitHub release asset digest).
+    # When upgrading FFmpeg, update the URLs and the hash.
+    $ffmpegSources = @(
+        @{
+            Url = "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip"
+            Sha256 = "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"
+        },
+        @{
+            Url = "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip"
+            Sha256 = "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"
+        }
     )
     $ffmpegZip = Join-Path $root "ffmpeg.zip"
     $downloadSuccess = $false
 
-    foreach ($url in $ffmpegUrls) {
+    foreach ($source in $ffmpegSources) {
         try {
-            Write-Host "[INFO] Attempting download from $url..."
-            Download-File -Url $url -Destination $ffmpegZip
+            Write-Host "[INFO] Attempting download from $($source.Url)..."
+            Download-File -Url $source.Url -Destination $ffmpegZip -ExpectedSha256 $source.Sha256
             if ((Test-Path $ffmpegZip) -and ((Get-Item $ffmpegZip).Length -gt 1000000)) {
                 $downloadSuccess = $true
                 break
             }
         } catch {
-            Write-Host "[WARN] Download failed from ${url}: $_"
+            Write-Host "[WARN] Download failed from $($source.Url): $_"
         }
     }
 
